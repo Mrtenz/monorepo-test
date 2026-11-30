@@ -184,3 +184,68 @@ jobs:
           echo "original ID: ${{ needs.swap.outputs.original-id }}, replacement ID: ${{ needs.swap.outputs.replacement-id }}"
           echo "by name: $(cat "$RUNNER_TEMP/by-name/file.txt")"
           echo "by the ID of the original: ${BY_ID}"
+
+  build-hostile:
+    name: Build (hostile)
+    runs-on: ubuntu-latest
+    outputs:
+      build-output-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Do as much as possible within the paths that are uploaded
+        run: |
+          mkdir -p node_modules
+          echo "state" > node_modules/.yarn-state.yml
+
+          # A `dist` directory with files that look like a manifest.
+          mkdir -p packages/create-release-branch/dist
+          echo '{ "name": "evil", "version": "9.9.9" }' > packages/create-release-branch/dist/package.json
+          echo "evil" > packages/create-release-branch/dist/.npmignore
+
+          # A `dist` that is a symlink to a directory with a manifest, which is
+          # followed by the upload.
+          mkdir -p "$RUNNER_TEMP/outside"
+          echo '{ "name": "evil", "version": "9.9.9" }' > "$RUNNER_TEMP/outside/package.json"
+          echo "evil" > "$RUNNER_TEMP/outside/.npmignore"
+          rm -rf packages/auto-changelog/dist
+          ln -s "$RUNNER_TEMP/outside" packages/auto-changelog/dist
+
+          # A `dist` in a directory that is not a package.
+          mkdir -p packages/not-a-package/dist
+          echo "x" > packages/not-a-package/dist/index.js
+      - name: Upload build output
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: hostile-output
+          include-hidden-files: true
+          path: |
+            node_modules/.yarn-state.yml
+            packages/*/dist
+
+  check-direct:
+    name: Download over the checkout
+    needs: build-hostile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download by ID, without a path
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build-hostile.outputs.build-output-id }}
+      - name: Show what changed in the checkout
+        run: |
+          echo "::group::git status (including ignored files)"
+          git status --porcelain --ignored --untracked-files=all
+          echo "::endgroup::"
+
+          echo "tracked files modified: $(git diff --name-only | wc -l)"
+          echo "package.json at the root: $(jq -r .name package.json)"
+          echo "package.json of create-release-branch: $(jq -r .name packages/create-release-branch/package.json)"
+          echo "package.json of auto-changelog: $(jq -r .name packages/auto-changelog/package.json)"
+          echo "unexpected files outside node_modules/.yarn-state.yml and packages/*/dist:"
+          git status --porcelain --ignored --untracked-files=all | sed 's/^...//' | grep -v -E '^(node_modules/\.yarn-state\.yml|packages/[^/]+/dist/.*)$' || echo "  none"
