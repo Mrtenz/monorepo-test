@@ -19,6 +19,8 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    outputs:
+      build-output-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - name: Checkout and setup environment
         uses: MetaMask/action-checkout-and-setup@v3
@@ -29,6 +31,7 @@ jobs:
       - name: Build
         run: yarn build
       - name: Upload build output
+        id: upload
         uses: actions/upload-artifact@v7
         with:
           name: build-output
@@ -39,7 +42,8 @@ jobs:
             packages/*/dist
 
   # The dry run packs the packages that are released, in a job that didn't run
-  # the build: only the build output that the packages need is restored.
+  # the build. The build output is downloaded by ID, and only has the Yarn state
+  # file and the `dist` directories, so it can't overwrite the manifests.
   publish-npm-dry-run:
     name: Dry run publish to NPM
     runs-on: ubuntu-latest
@@ -57,17 +61,7 @@ jobs:
       - name: Download build output
         uses: actions/download-artifact@v8
         with:
-          name: build-output
-          path: ${{ runner.temp }}/build-output
-      # Never extract the build output over the checkout: it could overwrite the
-      # manifests.
-      - name: Restore build output
-        run: |
-          mkdir -p node_modules
-          cp "$RUNNER_TEMP/build-output/node_modules/.yarn-state.yml" node_modules/.yarn-state.yml
-          for dist in "$RUNNER_TEMP"/build-output/packages/*/dist; do
-            cp -R "$dist" "packages/$(basename "$(dirname "$dist")")/"
-          done
+          artifact-ids: ${{ needs.build.outputs.build-output-id }}
       - name: Dry run publish to NPM
         id: dry-run
         uses: MetaMask/action-npm-publish@mrtenz/pack-on-dry-run
