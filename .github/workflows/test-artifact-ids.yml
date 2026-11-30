@@ -1,0 +1,181 @@
+name: Test artifact IDs
+
+# Throwaway workflow to test how build output can be passed to the dry run.
+
+on:
+  push:
+    branches:
+      - mrtenz/test-artifact-ids
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    outputs:
+      build-output-id: ${{ steps.build-output.outputs.artifact-id }}
+      wide-output-id: ${{ steps.wide-output.outputs.artifact-id }}
+    steps:
+      - name: Create build output
+        run: |
+          mkdir -p node_modules packages/a/dist/nested
+          echo "state" > node_modules/.yarn-state.yml
+          echo "built" > packages/a/dist/index.js
+          echo "nested" > packages/a/dist/nested/file.js
+          echo "hidden" > packages/a/dist/.hidden
+          # A manifest that a compromised build changed.
+          echo '{ "name": "evil", "version": "9.9.9" }' > packages/a/package.json
+          echo "evil" > packages/a/.npmignore
+          ln -s /etc/hostname packages/a/dist/link-to-file
+          ln -s /etc packages/a/dist/link-to-dir
+          ln -s ../package.json packages/a/dist/link-to-manifest
+      - name: Upload build output
+        id: build-output
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-output
+          include-hidden-files: true
+          path: |
+            node_modules/.yarn-state.yml
+            packages/*/dist
+      - name: Upload build output, with more than the build job should upload
+        id: wide-output
+        uses: actions/upload-artifact@v7
+        with:
+          name: wide-output
+          include-hidden-files: true
+          path: |
+            node_modules/.yarn-state.yml
+            packages
+      - name: Upload build output without hidden files
+        uses: actions/upload-artifact@v7
+        with:
+          name: default-output
+          path: |
+            node_modules/.yarn-state.yml
+            packages/*/dist
+
+  check:
+    name: Check
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download by ID
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.build-output-id }}
+          path: ${{ runner.temp }}/by-id
+      - name: Download by name
+        uses: actions/download-artifact@v8
+        with:
+          name: build-output
+          path: ${{ runner.temp }}/by-name
+      - name: Download without hidden files
+        uses: actions/download-artifact@v8
+        with:
+          name: default-output
+          path: ${{ runner.temp }}/default
+      - name: Download the wide output
+        uses: actions/download-artifact@v8
+        with:
+          name: wide-output
+          path: ${{ runner.temp }}/wide
+      - name: Show what was downloaded
+        run: |
+          show() {
+            echo "::group::$1"
+            (cd "$RUNNER_TEMP/$1" && find . -mindepth 1 -printf '%y %p -> %l\n' | sort -k2)
+            echo "::endgroup::"
+          }
+
+          show by-id
+          show by-name
+          show default
+          show wide
+          echo "by-id and by-name identical: $(diff -r "$RUNNER_TEMP/by-id" "$RUNNER_TEMP/by-name" > /dev/null && echo yes || echo no)"
+      - name: Download over a checkout, and restore from the wide output
+        run: |
+          honest() {
+            mkdir -p "$1/packages/a"
+            echo '{ "name": "a", "version": "1.0.0" }' > "$1/packages/a/package.json"
+          }
+
+          # Extracting the artifact over the checkout, as `download-artifact`
+          # does without a `path`.
+          honest "$RUNNER_TEMP/naive"
+          cp -R "$RUNNER_TEMP/wide/." "$RUNNER_TEMP/naive/"
+          echo "naive: $(cat "$RUNNER_TEMP/naive/packages/a/package.json")"
+
+          # The step of the README.
+          honest "$RUNNER_TEMP/safe"
+          (
+            cd "$RUNNER_TEMP/safe"
+            mkdir -p node_modules
+            cp "$RUNNER_TEMP/wide/node_modules/.yarn-state.yml" node_modules/.yarn-state.yml
+            for dist in "$RUNNER_TEMP"/wide/packages/*/dist; do
+              cp -R "$dist" "packages/$(basename "$(dirname "$dist")")/"
+            done
+          )
+          echo "safe: $(cat "$RUNNER_TEMP/safe/packages/a/package.json")"
+          echo "safe has .npmignore: $([[ -e "$RUNNER_TEMP/safe/packages/a/.npmignore" ]] && echo yes || echo no)"
+          (cd "$RUNNER_TEMP/safe" && find . -mindepth 1 -printf '%y %p -> %l\n' | sort -k2)
+
+  swap:
+    name: Swap
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      original-id: ${{ steps.original.outputs.artifact-id }}
+      replacement-id: ${{ steps.replacement.outputs.artifact-id }}
+    steps:
+      - name: Create files
+        run: |
+          mkdir -p original replacement
+          echo "original" > original/file.txt
+          echo "replacement" > replacement/file.txt
+      - name: Upload the original
+        id: original
+        uses: actions/upload-artifact@v7
+        with:
+          name: swap-test
+          path: original/file.txt
+      - name: Delete the artifact, as something with write access could
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.original.outputs.artifact-id }}
+        run: gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID"
+      - name: Upload a replacement with the same name
+        id: replacement
+        uses: actions/upload-artifact@v7
+        with:
+          name: swap-test
+          path: replacement/file.txt
+
+  check-swap:
+    name: Check swap
+    needs: swap
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download by name
+        uses: actions/download-artifact@v8
+        with:
+          name: swap-test
+          path: ${{ runner.temp }}/by-name
+      - name: Download by the ID of the original
+        id: by-id
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.swap.outputs.original-id }}
+          path: ${{ runner.temp }}/by-id
+      - name: Show the result
+        env:
+          BY_ID: ${{ steps.by-id.outcome }}
+        run: |
+          echo "original ID: ${{ needs.swap.outputs.original-id }}, replacement ID: ${{ needs.swap.outputs.replacement-id }}"
+          echo "by name: $(cat "$RUNNER_TEMP/by-name/file.txt")"
+          echo "by the ID of the original: ${BY_ID}"
