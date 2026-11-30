@@ -28,8 +28,13 @@ jobs:
           # A manifest that a compromised build changed.
           echo '{ "name": "evil", "version": "9.9.9" }' > packages/a/package.json
           echo "evil" > packages/a/.npmignore
-          ln -s /etc/hostname packages/a/dist/link-to-file
-          ln -s /etc packages/a/dist/link-to-dir
+          # Symlinks to a file and a directory outside of the workspace, and to
+          # the manifest.
+          mkdir -p "$RUNNER_TEMP/outside/dir"
+          echo "outside file" > "$RUNNER_TEMP/outside/file.txt"
+          echo "outside inner" > "$RUNNER_TEMP/outside/dir/inner.txt"
+          ln -s "$RUNNER_TEMP/outside/file.txt" packages/a/dist/link-to-file
+          ln -s "$RUNNER_TEMP/outside/dir" packages/a/dist/link-to-dir
           ln -s ../package.json packages/a/dist/link-to-manifest
       - name: Upload build output
         id: build-output
