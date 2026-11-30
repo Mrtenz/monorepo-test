@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0]
+
+### Changed
+
+- Release to test the note for packages that were never published
+
 ## [1.0.0]
 
 ### Added
@@ -16,5 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Generate categorized changelog entries ([#88](https://github.com/MetaMask/release-tools/pull/88))
 - Generate Keep a Changelog version headings ([#90](https://github.com/MetaMask/release-tools/pull/90))
 
-[Unreleased]: https://github.com/MetaMask/release-tools/compare/@metamask/monorepo-test-new-package@1.0.0...HEAD
+[Unreleased]: https://github.com/MetaMask/release-tools/compare/@metamask/monorepo-test-new-package@1.1.0...HEAD
+[1.1.0]: https://github.com/MetaMask/release-tools/compare/@metamask/monorepo-test-new-package@1.0.0...@metamask/monorepo-test-new-package@1.1.0
 [1.0.0]: https://github.com/MetaMask/release-tools/releases/tag/@metamask/monorepo-test-new-package@1.0.0
