@@ -64,11 +64,11 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.build-output-id }}
       - name: Dry run publish to NPM
         id: dry-run
-        uses: MetaMask/action-npm-publish@mrtenz/pack-on-dry-run
+        uses: MetaMask/action-npm-publish@mrtenz/npm-diff
         with:
           dry-run: true
           slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
-          subteam: S042S7RE4AE # @metamask-npm-publishers
+          slack-subteam: S042S7RE4AE # @metamask-npm-publishers
 
   publish-npm:
     name: Publish to NPM
@@ -80,7 +80,7 @@ jobs:
       id-token: write
     steps:
       - name: Publish to NPM
-        uses: MetaMask/action-npm-publish@mrtenz/pack-on-dry-run
+        uses: MetaMask/action-npm-publish@mrtenz/npm-diff
         with:
           dry-run: false
           artifact-id: ${{ needs.publish-npm-dry-run.outputs.artifact-id }}
