@@ -1045,7 +1045,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@metamask/create-release-branch@npm:^4.4.0, @metamask/create-release-branch@workspace:packages/create-release-branch":
+"@metamask/create-release-branch@npm:^4.5.0, @metamask/create-release-branch@workspace:packages/create-release-branch":
   version: 0.0.0-use.local
   resolution: "@metamask/create-release-branch@workspace:packages/create-release-branch"
   dependencies:
@@ -1194,7 +1194,7 @@ __metadata:
   dependencies:
     "@lavamoat/allow-scripts": "npm:^5.1.0"
     "@lavamoat/preinstall-always-fail": "npm:^2.1.0"
-    "@metamask/create-release-branch": "npm:^4.4.0"
+    "@metamask/create-release-branch": "npm:^4.5.0"
     "@metamask/oxlint-config": "npm:^0.1.1"
     "@metamask/oxlint-config-browser": "npm:^0.1.1"
     "@metamask/oxlint-config-commonjs": "npm:^0.1.1"
