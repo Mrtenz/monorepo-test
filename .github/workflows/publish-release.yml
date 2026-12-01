@@ -3,8 +3,6 @@ name: Publish Release
 on:
   workflow_call:
     secrets:
-      NPM_TOKEN:
-        required: false
       SLACK_WEBHOOK_URL:
         required: true
 
@@ -16,74 +14,18 @@ concurrency:
   queue: max
 
 jobs:
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    outputs:
-      build-output-id: ${{ steps.upload.outputs.artifact-id }}
-    steps:
-      - name: Checkout and setup environment
-        uses: MetaMask/action-checkout-and-setup@v3
-        with:
-          is-high-risk-environment: true
-          persist-credentials: false
-          ref: ${{ github.sha }}
-      - name: Build
-        run: yarn build
-      - name: Upload build output
-        id: upload
-        uses: actions/upload-artifact@v7
-        with:
-          name: build-output
-          # `.yarn-state.yml` is a hidden file.
-          include-hidden-files: true
-          path: |
-            node_modules/.yarn-state.yml
-            packages/*/dist
-
-  # The dry run packs the packages that are released, in a job that didn't run
-  # the build. The build output is downloaded by ID, and only has the Yarn state
-  # file and the `dist` directories, so it can't overwrite the manifests.
-  publish-npm-dry-run:
-    name: Dry run publish to NPM
-    runs-on: ubuntu-latest
-    needs: build
-    outputs:
-      artifact-id: ${{ steps.dry-run.outputs.artifact-id }}
-    steps:
-      - name: Checkout and setup environment
-        uses: MetaMask/action-checkout-and-setup@v3
-        with:
-          is-high-risk-environment: true
-          persist-credentials: false
-          ref: ${{ github.sha }}
-          skip-install: true
-      - name: Download build output
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.build.outputs.build-output-id }}
-      - name: Dry run publish to NPM
-        id: dry-run
-        uses: MetaMask/action-npm-publish@mrtenz/npm-diff
-        with:
-          dry-run: true
-          slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
-          slack-subteam: S042S7RE4AE # @metamask-npm-publishers
-
   publish-npm:
     name: Publish to NPM
-    environment: npm-publish
-    runs-on: ubuntu-latest
-    needs: publish-npm-dry-run
+    uses: MetaMask/action-npm-publish/.github/workflows/publish.yml@mrtenz/reusable-workflow
     permissions:
       contents: read
       id-token: write
-    steps:
-      - name: Publish to NPM
-        uses: MetaMask/action-npm-publish@mrtenz/npm-diff
-        with:
-          dry-run: false
-          artifact-id: ${{ needs.publish-npm-dry-run.outputs.artifact-id }}
+      pull-requests: read
+    with:
+      build-command: yarn build
+      build-patterns: packages/*/dist
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   publish-release:
     name: Publish release to GitHub
