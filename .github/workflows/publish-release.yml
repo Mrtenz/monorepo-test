@@ -16,7 +16,7 @@ concurrency:
 jobs:
   publish-npm:
     name: Publish to NPM
-    uses: MetaMask/action-npm-publish/.github/workflows/publish.yml@mrtenz/reusable-workflow
+    uses: MetaMask/action-npm-publish/.github/workflows/publish.yml@mrtenz/changelog-in-dry-run-report
     permissions:
       contents: read
       id-token: write
